@@ -1,0 +1,569 @@
+<title>Teahouse Mahjong · 麻将茶馆</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  :root{
+    --felt-hi:#1d4434; --felt-lo:#0e2a1f;
+    --ink:#ece4cf; --ink-dim:#b9ae92;
+    --lacquer:#b0442c; --lacquer-hi:#c85a3f;
+    --jade:#57ac82; --gold:#d9a441;
+    --panel:rgba(10,26,19,.78); --line:rgba(236,228,207,.14);
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:radial-gradient(120% 90% at 50% 20%, var(--felt-hi), var(--felt-lo) 78%);
+    color:var(--ink); height:100dvh; display:flex; flex-direction:column; overflow:hidden;
+    -webkit-tap-highlight-color:transparent; user-select:none;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:10px 16px 8px; border-bottom:1px solid var(--line); background:var(--panel);
+    backdrop-filter:blur(4px);
+  }
+  .wordmark{display:flex; flex-direction:column; line-height:1.15; min-width:0}
+  .wordmark b{
+    font-family:Georgia,"Times New Roman",serif; font-weight:600;
+    font-variant-caps:small-caps; letter-spacing:.14em; font-size:clamp(15px,2.4vw,21px);
+    white-space:nowrap;
+  }
+  .wordmark b .amp{color:var(--gold)}
+  .wordmark span{font-size:10.5px; letter-spacing:.32em; text-transform:uppercase; color:var(--ink-dim); white-space:nowrap}
+  .stats{display:flex; gap:18px; font-variant-numeric:tabular-nums}
+  .stat{display:flex; flex-direction:column; align-items:center; min-width:52px}
+  .stat b{font-size:clamp(14px,2.2vw,18px); font-weight:650}
+  .stat span{font-size:9.5px; letter-spacing:.22em; text-transform:uppercase; color:var(--ink-dim)}
+  .stat.moves-zero b{color:var(--lacquer-hi)}
+  #stage{flex:1; position:relative; min-height:0}
+  canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:manipulation}
+  footer{
+    display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    padding:10px 14px; border-top:1px solid var(--line); background:var(--panel); backdrop-filter:blur(4px);
+  }
+  .group{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  button{
+    font:inherit; color:var(--ink); background:rgba(236,228,207,.07);
+    border:1px solid var(--line); border-radius:9px; padding:8px 14px; cursor:pointer;
+    letter-spacing:.02em; transition:background .15s,border-color .15s,transform .05s;
+  }
+  button:hover{background:rgba(236,228,207,.14)}
+  button:active{transform:translateY(1px)}
+  button:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+  button:disabled{opacity:.38; cursor:default}
+  button.primary{background:var(--lacquer); border-color:transparent; font-weight:600}
+  button.primary:hover{background:var(--lacquer-hi)}
+  .chip{padding:7px 12px; border-radius:999px; font-size:13px; color:var(--ink-dim)}
+  .chip.on{color:var(--ink); border-color:var(--gold); background:rgba(217,164,65,.12)}
+  .chip small{opacity:.65; margin-left:4px}
+  .veil{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(8,20,15,.55); backdrop-filter:blur(3px); z-index:5;
+  }
+  .veil[hidden]{display:none}
+  .card{
+    background:linear-gradient(170deg,#f5eeda,#e9dfc5); color:#2b2417;
+    border-radius:14px; padding:26px 30px; max-width:min(420px,88vw); text-align:center;
+    box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 0 0 1px rgba(43,36,23,.12);
+  }
+  .card h2{
+    font-family:Georgia,serif; font-variant-caps:small-caps; letter-spacing:.1em;
+    font-size:24px; font-weight:600; text-wrap:balance;
+  }
+  .card h2.win{color:#7c1f0e}
+  .card p{margin:10px 0 4px; font-size:14.5px; line-height:1.55; color:#54492f}
+  .card .big{font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; color:#2b2417; margin-top:6px}
+  .card .best{font-size:12.5px; letter-spacing:.14em; text-transform:uppercase; color:#8a7a51; margin-top:2px}
+  .card .row{display:flex; gap:10px; justify-content:center; margin-top:18px; flex-wrap:wrap}
+  .card button{color:#f5eeda; background:#7c1f0e; border-color:transparent}
+  .card button:hover{background:#963421}
+  .card button.ghost{color:#54492f; background:transparent; border-color:rgba(43,36,23,.3)}
+  .card button.ghost:hover{background:rgba(43,36,23,.07)}
+  @media (max-width:560px){
+    .stats{gap:10px} .stat{min-width:44px}
+    footer{padding:8px 10px} button{padding:7px 11px; font-size:13px}
+  }
+  @media (prefers-reduced-motion:reduce){ *{transition:none !important} }
+</style>
+
+<header>
+  <div class="wordmark">
+    <b>Teahouse <span class="amp">&amp;</span> Tiles</b>
+    <span>Mahjong Solitaire · 麻将茶馆</span>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="stTiles">144</b><span>Tiles</span></div>
+    <div class="stat" id="stMovesWrap"><b id="stMoves">–</b><span>Moves</span></div>
+    <div class="stat"><b id="stTime">0:00</b><span>Time</span></div>
+  </div>
+</header>
+
+<div id="stage">
+  <canvas id="board"></canvas>
+  <div class="veil" id="veil" hidden>
+    <div class="card">
+      <h2 id="veilTitle">Teahouse &amp; Tiles</h2>
+      <p id="veilText"></p>
+      <div class="big" id="veilBig" hidden></div>
+      <div class="best" id="veilBest" hidden></div>
+      <div class="row" id="veilRow"></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="group" role="group" aria-label="Layout">
+    <button class="chip" data-layout="garden">Garden<small>70</small></button>
+    <button class="chip" data-layout="pyramid">Pyramid<small>118</small></button>
+    <button class="chip on" data-layout="turtle">Turtle<small>144</small></button>
+  </div>
+  <div class="group">
+    <button id="btnUndo" title="Undo (U)">Undo</button>
+    <button id="btnHint" title="Hint (H)">Hint</button>
+    <button id="btnShuffle" title="Reshuffle remaining tiles">Shuffle</button>
+    <button id="btnNew" class="primary">New game</button>
+  </div>
+</footer>
+
+<script>
+'use strict';
+/* ================= Tile set ================= */
+const NUM_CN = ['一','二','三','四','五','六','七','八','九'];
+function buildKinds(){
+  const k = [];
+  for (let n=1; n<=9; n++) k.push({kind:'d'+n, suit:'d', n, group:null});
+  for (let n=1; n<=9; n++) k.push({kind:'b'+n, suit:'b', n, group:null});
+  for (let n=1; n<=9; n++) k.push({kind:'c'+n, suit:'c', n, group:null});
+  ['東','南','西','北'].forEach((ch,i)=>k.push({kind:'w'+i, suit:'w', ch, group:null}));
+  [{ch:'中',c:'#a4321f'},{ch:'發',c:'#2f7a4c'},{ch:'',c:'#31518a'}].forEach((d,i)=>
+    k.push({kind:'g'+i, suit:'g', ch:d.ch, color:d.c, group:null}));
+  return k;
+}
+const KINDS = buildKinds();
+const FLOWERS = ['梅','蘭','菊','竹'].map((ch,i)=>({kind:'f'+i, suit:'f', ch, group:'f'}));
+const SEASONS = ['春','夏','秋','冬'].map((ch,i)=>({kind:'s'+i, suit:'s', ch, group:'s'}));
+
+function fullPairPool(){
+  const pool = [];
+  for (const k of KINDS){ pool.push([k,k]); pool.push([k,k]); }
+  pool.push([FLOWERS[0],FLOWERS[1]]); pool.push([FLOWERS[2],FLOWERS[3]]);
+  pool.push([SEASONS[0],SEASONS[1]]); pool.push([SEASONS[2],SEASONS[3]]);
+  return pool; // 72 pairs = 144 tiles
+}
+const matchKey = t => t.group || t.kind;
+
+/* ================= Layouts (x,y in tile units; halves allowed) ================= */
+function P(x,y,z){ return {x2:Math.round(x*2), y2:Math.round(y*2), z}; }
+function rowRange(x0,x1,y,z,out){ for(let x=x0;x<=x1;x++) out.push(P(x,y,z)); }
+function rect(x0,x1,y0,y1,z,out){ for(let y=y0;y<=y1;y++) rowRange(x0,x1,y,z,out); }
+
+const LAYOUTS = {
+  turtle(){ const p=[];
+    rowRange(0,11,0,0,p); rowRange(2,9,1,0,p); rowRange(1,10,2,0,p);
+    rowRange(0,11,3,0,p); rowRange(0,11,4,0,p); rowRange(1,10,5,0,p);
+    rowRange(2,9,6,0,p); rowRange(0,11,7,0,p);
+    p.push(P(-1,3.5,0), P(12,3.5,0), P(13,3.5,0));
+    rect(3,8,1,6,1,p); rect(4,7,2,5,2,p); rect(5,6,3,4,3,p); p.push(P(5.5,3.5,4));
+    return p; },
+  pyramid(){ const p=[];
+    rect(0,11,0,5,0,p); rect(2,9,1,4,1,p); rect(3,8,2,3,2,p);
+    p.push(P(5,2.5,3), P(6,2.5,3));
+    return p; },
+  garden(){ const p=[];
+    rect(0,9,0,5,0,p); rect(3,6,2,3,1,p); p.push(P(4,2.5,2), P(5,2.5,2));
+    return p; },
+};
+
+/* ================= Solvable dealing (reverse removal) ================= */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function isFree(i, pos, present){
+  const p = pos[i];
+  let leftB=false, rightB=false;
+  for (const j of present){
+    if (j===i) continue;
+    const q = pos[j];
+    const dy = Math.abs(q.y2-p.y2);
+    if (q.z===p.z+1 && Math.abs(q.x2-p.x2)<2 && dy<2) return false;      // covered
+    if (q.z===p.z && dy<2){
+      if (q.x2===p.x2-2) leftB=true; else if (q.x2===p.x2+2) rightB=true;
+      if (leftB && rightB) { /* keep scanning for cover */ }
+    }
+  }
+  return !(leftB && rightB);
+}
+function freeList(pos, present){
+  const out=[]; for(const i of present) if(isFree(i,pos,present)) out.push(i); return out;
+}
+
+function tryAssign(pos, positionsIdx, pairs){
+  const present = new Set(positionsIdx);
+  const faces = new Array(pos.length);
+  for (const pr of pairs){
+    const free = freeList(pos, present);
+    if (free.length < 2) return null;
+    const i = free[(Math.random()*free.length)|0];
+    let j = i; while (j===i) j = free[(Math.random()*free.length)|0];
+    faces[i]=pr[0]; faces[j]=pr[1];
+    present.delete(i); present.delete(j);
+  }
+  return faces;
+}
+function dealSolvable(pos, positionsIdx, pairPool){
+  const need = positionsIdx.length/2;
+  for (let a=0;a<80;a++){
+    const pairs = shuffle(pairPool.slice()).slice(0, need);
+    const faces = tryAssign(pos, positionsIdx, pairs);
+    if (faces) return faces;
+  }
+  // Practically unreachable for these layouts; last resort random fill.
+  const flat = shuffle(pairPool.slice()).slice(0,need).flat();
+  const faces = new Array(pos.length);
+  positionsIdx.forEach((i,k)=>faces[i]=flat[k]);
+  return faces;
+}
+function pairsFromFaces(list){ // list of face refs; group tiles pair within group
+  const byKind = new Map(), grp = {f:[], s:[]};
+  for (const f of list){ if (f.group) grp[f.group].push(f); else { if(!byKind.has(f.kind)) byKind.set(f.kind,[]); byKind.get(f.kind).push(f);} }
+  const pairs=[];
+  for (const arr of byKind.values()) for(let i=0;i<arr.length;i+=2) pairs.push([arr[i],arr[i+1]]);
+  for (const g of ['f','s']){ const arr=grp[g]; for(let i=0;i<arr.length;i+=2) pairs.push([arr[i],arr[i+1]]); }
+  return pairs;
+}
+
+/* ================= Game state ================= */
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const G = {
+  layout:'turtle', pos:[], faces:[], present:new Set(), order:[],
+  selected:-1, hints:[], hintAt:0, hintCycle:0,
+  undoStack:[], dying:[], shakeAt:0, shakeIdx:-1,
+  startedAt:0, elapsed:0, running:false, over:false,
+  freeCache:new Set(), moves:0,
+};
+
+function recompute(){
+  G.freeCache = new Set(freeList(G.pos, G.present));
+  const cnt = new Map();
+  for (const i of G.freeCache){ const k = matchKey(G.faces[i]); cnt.set(k,(cnt.get(k)||0)+1); }
+  let m=0; for (const n of cnt.values()) m += n*(n-1)/2;
+  G.moves = m;
+  ui.stTiles.textContent = G.present.size;
+  ui.stMoves.textContent = m;
+  ui.stMovesWrap.classList.toggle('moves-zero', m===0 && G.present.size>0);
+  ui.btnUndo.disabled = G.undoStack.length===0;
+}
+function newGame(layout){
+  if (layout) G.layout = layout;
+  G.pos = LAYOUTS[G.layout]();
+  const idx = G.pos.map((_,i)=>i);
+  G.faces = dealSolvable(G.pos, idx, fullPairPool());
+  G.present = new Set(idx);
+  G.order = idx.slice().sort((a,b)=> G.pos[a].z-G.pos[b].z || G.pos[a].y2-G.pos[b].y2 || G.pos[a].x2-G.pos[b].x2);
+  G.selected=-1; G.hints=[]; G.undoStack=[]; G.dying=[];
+  G.startedAt=0; G.elapsed=0; G.running=false; G.over=false;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', c.dataset.layout===G.layout));
+  hideVeil(); layoutBoard(); recompute();
+}
+function startClock(){ if(!G.running && !G.over){ G.running=true; G.startedAt=performance.now()-G.elapsed; } }
+function fmtTime(ms){ const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+function removePair(a,b){
+  G.present.delete(a); G.present.delete(b);
+  G.undoStack.push([a,b]);
+  const t = performance.now();
+  G.dying.push({i:a,t0:t},{i:b,t0:t});
+  G.selected=-1; G.hints=[];
+  recompute();
+  if (G.present.size===0) return win();
+  if (G.moves===0) deadlock();
+}
+function undo(){
+  const pr = G.undoStack.pop(); if(!pr) return;
+  G.present.add(pr[0]); G.present.add(pr[1]);
+  G.selected=-1; G.hints=[]; G.over=false; hideVeil();
+  recompute();
+}
+function doShuffle(){
+  if (G.present.size<2) return true;
+  const idx=[...G.present];
+  const facesLeft = idx.map(i=>G.faces[i]);
+  for (let a=0;a<120;a++){
+    const pairs = shuffle(pairsFromFaces(facesLeft));
+    const res = tryAssign(G.pos, idx, pairs);
+    if (res){
+      for(const i of idx) G.faces[i]=res[i];
+      G.selected=-1; G.hints=[]; G.over=false; hideVeil();
+      recompute();
+      return true;
+    }
+  }
+  return false; // positional deadlock: no rearrangement of these positions can be cleared
+}
+function positionsClearable(idx){
+  const dummy = new Array(idx.length/2).fill([null,null]);
+  for (let a=0;a<40;a++) if (tryAssign(G.pos, idx, dummy)) return true;
+  return false;
+}
+function hint(){
+  const free=[...G.freeCache], pairs=[];
+  for (let i=0;i<free.length;i++) for(let j=i+1;j<free.length;j++){
+    const A=G.faces[free[i]], B=G.faces[free[j]];
+    if ((A.group && A.group===B.group) || A.kind===B.kind) pairs.push([free[i],free[j]]);
+  }
+  if (!pairs.length) return;
+  G.hints = pairs[G.hintCycle++ % pairs.length];
+  G.hintAt = performance.now();
+}
+
+/* ================= Overlays ================= */
+const ui = {};
+for (const id of ['stTiles','stMoves','stMovesWrap','stTime','veil','veilTitle','veilText','veilBig','veilBest','veilRow','btnUndo','btnHint','btnShuffle','btnNew'])
+  ui[id] = document.getElementById(id);
+
+function showVeil({title,win:w,text,big,best,buttons}){
+  ui.veilTitle.textContent = title; ui.veilTitle.classList.toggle('win', !!w);
+  ui.veilText.textContent = text||''; ui.veilText.hidden = !text;
+  ui.veilBig.hidden = big==null; if(big!=null) ui.veilBig.textContent = big;
+  ui.veilBest.hidden = !best; if(best) ui.veilBest.textContent = best;
+  ui.veilRow.innerHTML='';
+  for (const [label,fn,ghost] of buttons){
+    const b=document.createElement('button'); b.textContent=label;
+    if (ghost) b.className='ghost';
+    b.addEventListener('click',fn); ui.veilRow.appendChild(b);
+  }
+  ui.veil.hidden=false;
+}
+function hideVeil(){ ui.veil.hidden=true; }
+function win(){
+  G.over=true; G.running=false;
+  const key='thm-best-'+G.layout;
+  const prev=+localStorage.getItem(key)||0;
+  const isBest = !prev || G.elapsed<prev;
+  if (isBest) localStorage.setItem(key, Math.round(G.elapsed));
+  showVeil({
+    title:'Board cleared', win:true,
+    text:'Every tile matched. The table is quiet again.',
+    big:fmtTime(G.elapsed),
+    best:isBest ? 'New best time' : 'Best · '+fmtTime(prev),
+    buttons:[['Play again',()=>newGame()]],
+  });
+}
+function deadlock(){
+  if (positionsClearable([...G.present])){
+    showVeil({
+      title:'No moves left',
+      text:'No matching pair is currently free. Shuffle the remaining tiles (stays solvable) or undo your last match.',
+      buttons:[
+        ['Shuffle & continue',()=>{ if(!doShuffle()) deadlock(); }],
+        ['Undo',()=>{ undo(); },true],
+        ['New game',()=>newGame(),true],
+      ],
+    });
+  } else {
+    showVeil({
+      title:'Boxed in',
+      text:'The remaining tiles are stacked so that no arrangement can clear them. Undo a few matches to open the board back up, or start fresh.',
+      buttons:[
+        ['Undo',()=>{ undo(); }],
+        ['New game',()=>newGame(),true],
+      ],
+    });
+  }
+}
+
+/* ================= Board geometry ================= */
+const M = { tw:40, th:53, dd:4, zx:4, zy:5, ox:0, oy:0, dpr:1 };
+function tileRect(i){
+  const p=G.pos[i];
+  const x = M.ox + p.x2/2*M.tw - p.z*M.zx;
+  const y = M.oy + p.y2/2*M.th - p.z*M.zy;
+  return {x,y,w:M.tw,h:M.th};
+}
+function layoutBoard(){
+  const st = canvas.parentElement.getBoundingClientRect();
+  M.dpr = Math.min(devicePixelRatio||1, 2.5);
+  canvas.width = Math.round(st.width*M.dpr); canvas.height = Math.round(st.height*M.dpr);
+  // measure with probe size, then scale to fit
+  M.tw=100; M.th=132; M.zx=9; M.zy=12; M.dd=9; M.ox=0; M.oy=0;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (let i=0;i<G.pos.length;i++){ const r=tileRect(i);
+    x0=Math.min(x0,r.x); y0=Math.min(y0,r.y); x1=Math.max(x1,r.x+r.w+M.dd); y1=Math.max(y1,r.y+r.h+M.dd); }
+  const pad = 14*M.dpr;
+  const s = Math.min((canvas.width-2*pad)/(x1-x0), (canvas.height-2*pad)/(y1-y0));
+  M.tw=100*s; M.th=132*s; M.zx=9*s; M.zy=12*s; M.dd=9*s;
+  M.ox = (canvas.width - (x1-x0)*s)/2 - x0*s;
+  M.oy = (canvas.height - (y1-y0)*s)/2 - y0*s;
+}
+addEventListener('resize', layoutBoard);
+
+/* ================= Rendering ================= */
+function rr(x,y,w,h,r){ ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x,y,w,h,r);
+  else { ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+}
+const DOTS = {
+  1:[[0,0]], 2:[[0,-.55],[0,.55]], 3:[[-.58,-.6],[0,0],[.58,.6]],
+  4:[[-.5,-.55],[.5,-.55],[-.5,.55],[.5,.55]],
+  5:[[-.55,-.6],[.55,-.6],[0,0],[-.55,.6],[.55,.6]],
+  6:[[-.45,-.6],[.45,-.6],[-.45,0],[.45,0],[-.45,.6],[.45,.6]],
+  7:[[-.55,-.72],[0,-.6],[.55,-.48],[-.45,.15],[.45,.15],[-.45,.72],[.45,.72]],
+  8:[[-.45,-.72],[.45,-.72],[-.45,-.24],[.45,-.24],[-.45,.24],[.45,.24],[-.45,.72],[.45,.72]],
+  9:[[-.58,-.62],[0,-.62],[.58,-.62],[-.58,0],[0,0],[.58,0],[-.58,.62],[0,.62],[.58,.62]],
+};
+const DOT_COLORS = ['#31518a','#2f7a4c','#a4321f'];
+
+function drawFace(t, x, y, w, h){
+  const cx=x+w/2, cy=y+h/2, u=Math.min(w,h);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  const cjk = px => `600 ${px}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",serif`;
+  if (t.suit==='c'){
+    ctx.fillStyle='#2b3a63'; ctx.font=cjk(h*.34); ctx.fillText(NUM_CN[t.n-1], cx, y+h*.28);
+    ctx.fillStyle='#a4321f'; ctx.font=cjk(h*.38); ctx.fillText('萬', cx, y+h*.7);
+  } else if (t.suit==='d'){
+    const pts=DOTS[t.n], r=u*(t.n===1?.26:t.n<=4?.13:.1);
+    pts.forEach((p,k)=>{
+      const px=cx+p[0]*w*.36, py=cy+p[1]*h*.4;
+      ctx.fillStyle=DOT_COLORS[(k+t.n)%3]; ctx.beginPath(); ctx.arc(px,py,r,0,7); ctx.fill();
+      ctx.fillStyle='rgba(246,239,221,.85)'; ctx.beginPath(); ctx.arc(px,py,r*.42,0,7); ctx.fill();
+      ctx.fillStyle=DOT_COLORS[(k+t.n)%3]; ctx.beginPath(); ctx.arc(px,py,r*.16,0,7); ctx.fill();
+    });
+  } else if (t.suit==='b'){
+    if (t.n===1){ // the lone bamboo: one ornate stalk
+      drawStick(cx, cy, u*.16, h*.6, '#2f7a4c');
+      ctx.fillStyle='#a4321f'; ctx.beginPath(); ctx.arc(cx, cy-h*.02, u*.06,0,7); ctx.fill();
+    } else {
+      const pts=DOTS[t.n];
+      pts.forEach((p,k)=> drawStick(cx+p[0]*w*.36, cy+p[1]*h*.4, u*.11, h*.24, ['#2f7a4c','#31518a','#a4321f'][(k+t.n)%3]));
+    }
+  } else if (t.suit==='w'){
+    ctx.fillStyle='#2b3a63'; ctx.font=cjk(h*.52); ctx.fillText(t.ch, cx, cy+h*.02);
+  } else if (t.suit==='g'){
+    if (t.ch){ ctx.fillStyle=t.color; ctx.font=cjk(h*.52); ctx.fillText(t.ch, cx, cy+h*.02); }
+    else { ctx.strokeStyle=t.color; ctx.lineWidth=u*.05; rr(x+w*.24,y+h*.2,w*.52,h*.6,u*.06); ctx.stroke(); }
+  } else { // flowers & seasons
+    const col = t.suit==='f' ? '#a4321f' : '#31518a';
+    ctx.fillStyle=col; ctx.font=cjk(h*.44); ctx.fillText(t.ch, cx, cy+h*.05);
+    ctx.font=`600 ${h*.15}px Georgia,serif`; ctx.fillStyle='#8a7a51';
+    ctx.fillText(t.suit==='f'?'❀':'✦', x+w*.2, y+h*.17);
+  }
+}
+function drawStick(cx, cy, w, h, color){
+  ctx.fillStyle=color; rr(cx-w/2, cy-h/2, w, h, w*.45); ctx.fill();
+  ctx.strokeStyle='rgba(246,239,221,.8)'; ctx.lineWidth=Math.max(1,w*.14);
+  ctx.beginPath(); ctx.moveTo(cx-w/2, cy); ctx.lineTo(cx+w/2, cy); ctx.stroke();
+}
+
+function drawTile(i, now){
+  const p=G.pos[i], r=tileRect(i);
+  const free = G.freeCache.has(i);
+  const sel = G.selected===i;
+  const hinted = G.hints.includes(i) && (now-G.hintAt)<3200;
+  const rad = M.tw*.12;
+  let sx=r.x, sy=r.y, alpha=1, scale=1;
+  const dyi = G.dying.find(d=>d.i===i);
+  if (dyi){ const k=Math.min(1,(now-dyi.t0)/220); alpha=1-k; scale=1+k*.25; }
+  if (G.shakeIdx===i && now-G.shakeAt<320 && !REDUCED){
+    sx += Math.sin((now-G.shakeAt)/22)*M.tw*.045*(1-(now-G.shakeAt)/320);
+  }
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  if (scale!==1){ ctx.translate(sx+r.w/2, sy+r.h/2); ctx.scale(scale,scale); ctx.translate(-(sx+r.w/2),-(sy+r.h/2)); }
+  // side (depth) — bottom-right
+  ctx.fillStyle = free ? '#b9a379' : '#8f7d5c';
+  rr(sx+M.dd, sy+M.dd, r.w, r.h, rad); ctx.fill();
+  // face
+  const g=ctx.createLinearGradient(sx,sy,sx,sy+r.h);
+  if (free){ g.addColorStop(0,'#f7f0dd'); g.addColorStop(1,'#e8ddc0'); }
+  else { g.addColorStop(0,'#cfc4a6'); g.addColorStop(1,'#bdb090'); }
+  ctx.fillStyle=g;
+  if (sel){ ctx.shadowColor='rgba(217,164,65,.9)'; ctx.shadowBlur=M.tw*.5; }
+  rr(sx,sy,r.w,r.h,rad); ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.strokeStyle = sel ? '#d9a441' : 'rgba(90,74,42,.5)';
+  ctx.lineWidth = sel ? Math.max(2,M.tw*.06) : 1;
+  rr(sx,sy,r.w,r.h,rad); ctx.stroke();
+  if (hinted){
+    const pulse = REDUCED ? .9 : .55+.45*Math.sin((now-G.hintAt)/160);
+    ctx.strokeStyle=`rgba(87,172,130,${pulse})`; ctx.lineWidth=Math.max(2.5,M.tw*.08);
+    rr(sx-2,sy-2,r.w+4,r.h+4,rad+2); ctx.stroke();
+  }
+  ctx.save();
+  if (!free) ctx.globalAlpha=alpha*.62;
+  drawFace(G.faces[i], sx+r.w*.08, sy+r.h*.07, r.w*.84, r.h*.86);
+  ctx.restore();
+  ctx.restore();
+}
+
+function render(now){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  G.dying = G.dying.filter(d=>now-d.t0<220);
+  for (const i of G.order){
+    if (G.present.has(i)) drawTile(i, now);
+    else if (G.dying.some(d=>d.i===i)) drawTile(i, now);
+  }
+  if (G.running){ G.elapsed = now - G.startedAt; ui.stTime.textContent = fmtTime(G.elapsed); }
+  requestAnimationFrame(render);
+}
+
+/* ================= Input ================= */
+function tileAt(px, py){
+  for (let k=G.order.length-1;k>=0;k--){
+    const i=G.order[k]; if(!G.present.has(i)) continue;
+    const r=tileRect(i);
+    if (px>=r.x && px<=r.x+r.w && py>=r.y && py<=r.y+r.h) return i;
+  }
+  return -1;
+}
+canvas.addEventListener('pointerdown', e=>{
+  const b=canvas.getBoundingClientRect();
+  const i = tileAt((e.clientX-b.left)*M.dpr, (e.clientY-b.top)*M.dpr);
+  if (i<0){ G.selected=-1; return; }
+  startClock();
+  if (!G.freeCache.has(i)){ G.shakeIdx=i; G.shakeAt=performance.now(); return; }
+  if (G.selected===i){ G.selected=-1; return; }
+  if (G.selected>=0){
+    const A=G.faces[G.selected], B=G.faces[i];
+    if ((A.group && A.group===B.group) || A.kind===B.kind) return removePair(G.selected,i);
+    G.selected=i; return;
+  }
+  G.selected=i;
+});
+
+ui.btnNew.addEventListener('click',()=>newGame());
+ui.btnUndo.addEventListener('click',undo);
+ui.btnHint.addEventListener('click',()=>{ startClock(); hint(); });
+ui.btnShuffle.addEventListener('click',()=>{ startClock(); if(!doShuffle()) deadlock(); });
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>newGame(c.dataset.layout)));
+addEventListener('keydown',e=>{
+  if (e.key==='u'||e.key==='U') undo();
+  if (e.key==='h'||e.key==='H'){ startClock(); hint(); }
+});
+
+/* Debug/auto-solve hook for testing */
+window.__game = {
+  state:G,
+  step(){ // remove one random matching free pair; shuffle on deadlock
+    if (G.present.size===0) return 'won';
+    const free=[...G.freeCache], pairs=[];
+    for (let i=0;i<free.length;i++) for(let j=i+1;j<free.length;j++){
+      const A=G.faces[free[i]], B=G.faces[free[j]];
+      if ((A.group && A.group===B.group) || A.kind===B.kind) pairs.push([free[i],free[j]]);
+    }
+    if (pairs.length){
+      const pr = pairs[(Math.random()*pairs.length)|0];
+      removePair(pr[0],pr[1]);
+      return G.present.size===0?'won':'ok';
+    }
+    return doShuffle() ? 'shuffled' : 'stuck';
+  },
+  undo,
+  newGame, moves:()=>G.moves, tiles:()=>G.present.size,
+};
+window.__tileRect = tileRect;
+window.__dpr = () => M.dpr;
+
+newGame('turtle');
+requestAnimationFrame(render);
+</script>
